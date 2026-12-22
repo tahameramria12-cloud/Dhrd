@@ -1,0 +1,335 @@
+===== settings.gradle.kts =====
+pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
+dependencyResolutionManagement { repositories { google(); mavenCentral() } }
+rootProject.name = "FlatDZ"
+include(":app")
+
+===== build.gradle.kts =====
+plugins {
+    id("com.android.application") version "8.7.3" apply false
+    id("org.jetbrains.kotlin.android") version "2.0.21" apply false
+}
+
+===== gradle.properties =====
+org.gradle.jvmargs=-Xmx2g
+
+===== app/build.gradle.kts =====
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
+android {
+    namespace = "dz.fadjr.flatdz"
+    compileSdk = 35
+    defaultConfig { applicationId = "dz.fadjr.flatdz"; minSdk = 24; targetSdk = 34; versionCode = 2; versionName = "0.2" }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+    kotlinOptions { jvmTarget = "17" }
+}
+
+===== .github/workflows/build-apk.yml =====
+name: Build APK
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.9' }
+      - run: gradle assembleDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with: { name: FlatDZ-debug-apk, path: app/build/outputs/apk/debug/app-debug.apk }
+
+===== app/src/main/AndroidManifest.xml =====
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:label="FlatDZ" android:icon="@drawable/ic_launcher" android:theme="@android:style/Theme.Material.Light.NoActionBar">
+    <activity android:name=".MainActivity" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden">
+      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    </activity>
+  </application>
+</manifest>
+
+===== app/src/main/res/drawable/ic_launcher.xml =====
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="48dp" android:height="48dp" android:viewportWidth="48" android:viewportHeight="48">
+  <path android:fillColor="#6A1B9A" android:pathData="M8,2h32q6,0 6,6v32q0,6 -6,6h-32q-6,0 -6,-6v-32q0,-6 6,-6z"/>
+  <path android:fillColor="#FFFFFF" android:pathData="M27,9h3q1,6 8,9q3,5 0,10q0,-8 -8,-10v16q0,6 -8,7q-7,0 -7,-5q1,-6 9,-6q2,0 3,1z"/>
+</vector>
+
+===== app/src/main/java/dz/fadjr/flatdz/Icons.kt =====
+package dz.fadjr.flatdz
+import android.graphics.*
+import android.graphics.drawable.Drawable
+
+private val PURPLE = Color.rgb(106, 27, 154)
+
+/** Vector icon on a 48 x 60 grid. */
+private class Icon(val art: (Canvas) -> Unit) : Drawable() {
+    override fun draw(canvas: Canvas) {
+        canvas.save(); canvas.translate(bounds.left.toFloat(), bounds.top.toFloat())
+        canvas.scale(bounds.width() / 48f, bounds.height() / 60f); art(canvas); canvas.restore()
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(filter: ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = PixelFormat.TRANSLUCENT
+}
+private fun engraved(clef: Int = 0, art: Engraver.(Canvas) -> Unit): Drawable =
+    Icon { c -> Engraver(Score(clef = clef)).apply { ink.color = PURPLE; art(c) } }
+
+fun noteIcon(n: Note) = engraved { c ->
+    if (n.rest && n.dur < 3) line(c, 10f, if (n.dur == 1) 18f else 30f, 38f, if (n.dur == 1) 18f else 30f)
+    note(c, n, 22f, if (n.rest) 6f else 12f)
+}
+fun accidentalIcon(a: Int) = engraved { c -> c.scale(1.4f, 1.4f, 24f, 30f); accidental(c, a, 24f, 30f) }
+fun clefIcon(i: Int) = engraved(i) { c -> c.scale(.7f, .7f, 24f, 30f); clef(c, 24f, if (i == 0) 4f else 6f) }
+fun barIcon(type: Int) = engraved { c ->
+    when (type) {
+        0 -> line(c, 24f, 8f, 24f, 52f, 2f)
+        1 -> { line(c, 20f, 8f, 20f, 52f, 2f); line(c, 28f, 8f, 28f, 52f, 2f) }
+        2, 3 -> { line(c, 24f, 8f, 24f, 52f, 2f); line(c, 31f, 8f, 31f, 52f, 5f)
+            if (type == 3) { dot(c, 16f, 24f, 3f); dot(c, 16f, 36f, 3f) } }
+        else -> for (k in 0..4) line(c, 24f, 8f + k * 10, 24f, 12f + k * 10, 2f)
+    }
+}
+fun actionIcon(name: String) = engraved { c ->
+    fun path(vararg v: Float) { for (i in 0 until v.size - 2 step 2) line(c, v[i], v[i+1], v[i+2], v[i+3], 3f) }
+    fun box(l: Float, t: Float) = path(l, t, l+20, t, l+20, t+26, l, t+26, l, t)
+    when (name) {
+        "left" -> { path(40f,30f, 8f,30f); path(20f,18f, 8f,30f, 20f,42f) }
+        "right" -> { path(8f,30f, 40f,30f); path(28f,18f, 40f,30f, 28f,42f) }
+        "up", "up2" -> { path(24f,50f, 24f,12f); path(12f,24f, 24f,12f, 36f,24f); if (name == "up2") path(12f,38f, 24f,26f, 36f,38f) }
+        "down", "down2" -> { path(24f,10f, 24f,48f); path(12f,36f, 24f,48f, 36f,36f); if (name == "down2") path(12f,22f, 24f,34f, 36f,22f) }
+        "undo" -> { path(12f,22f, 32f,22f, 40f,30f, 40f,40f, 32f,46f, 18f,46f); path(20f,13f, 11f,22f, 20f,31f) }
+        "redo" -> { path(36f,22f, 16f,22f, 8f,30f, 8f,40f, 16f,46f, 30f,46f); path(28f,13f, 37f,22f, 28f,31f) }
+        "trash" -> { path(10f,18f, 38f,18f); path(19f,18f, 19f,12f, 29f,12f, 29f,18f); path(13f,18f, 16f,50f, 32f,50f, 35f,18f) }
+        "copy", "dup" -> { box(8f, 10f); box(20f, 22f) }
+        "paste" -> { box(14f, 16f); path(18f,12f, 30f,12f); path(18f,29f, 30f,29f) }
+        "add", "insert" -> { path(24f,14f, 24f,46f); path(8f,30f, 40f,30f); if (name == "insert") path(8f,12f, 8f,48f) }
+        "remove" -> { path(12f,18f, 36f,42f); path(36f,18f, 12f,42f) }
+        "pencil" -> path(10f,50f, 13f,39f, 34f,12f, 42f,19f, 21f,46f, 10f,50f)
+        "hand" -> { path(14f,36f, 14f,22f); path(21f,32f, 21f,12f); path(28f,32f, 28f,14f); path(35f,34f, 35f,20f, 35f,42f, 28f,52f, 18f,52f, 8f,34f, 14f,36f) }
+        "tie" -> curve(c, 8f, 24f, 4f, 0f,0f, .6f,1.4f, 2.1f,1.4f, 2.7f,0f)
+        "time" -> { ink.style = Paint.Style.FILL; ink.textSize = 28f; ink.textAlign = Paint.Align.CENTER; ink.typeface = Typeface.DEFAULT_BOLD
+            c.drawText("4", 24f, 28f, ink); c.drawText("4", 24f, 54f, ink) }
+        "text" -> { path(10f,14f, 38f,14f); path(24f,14f, 24f,48f) }
+        "save" -> { path(10f,12f, 32f,12f, 38f,18f, 38f,48f, 10f,48f, 10f,12f); path(16f,48f, 16f,34f, 32f,34f, 32f,48f) }
+        "export" -> { path(10f,34f, 10f,50f, 38f,50f, 38f,34f); path(24f,40f, 24f,10f); path(14f,20f, 24f,10f, 34f,20f) }
+        else -> { path(14f,20f, 34f,40f); path(34f,20f, 14f,40f) }
+    }
+}
+
+===== app/src/main/java/dz/fadjr/flatdz/MainActivity.kt =====
+package dz.fadjr.flatdz
+import android.app.*
+import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.drawable.*
+import android.graphics.*
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.os.Bundle
+import android.view.View
+import android.widget.*
+import java.io.File
+
+class MainActivity : Activity() {
+    private var clip = listOf<Note>()
+    private val purple = Color.rgb(106, 27, 154)
+    private var file: File? = null
+    private lateinit var score: Score
+    private var view: ScoreView? = null
+    private val undo = ArrayList<String>()
+    private val redo = ArrayList<String>()
+    private var pending = ""
+
+    override fun onCreate(b: Bundle?) {
+        super.onCreate(b); window.statusBarColor = purple
+        pending = b?.getString("pending") ?: ""
+        val f = b?.getString("file")?.let { File(filesDir, it) }
+        if (f != null && f.exists()) open(f) else home()
+    }
+    override fun onSaveInstanceState(b: Bundle) { super.onSaveInstanceState(b); b.putString("file", file?.name); b.putString("pending", pending) }
+    override fun onPause() { super.onPause(); save() }
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() { if (file != null) { save(); home() } else finish() }
+
+    private fun save() {
+        val f = file ?: return
+        val tmp = File(filesDir, "save.tmp"); tmp.writeText(score.json()); tmp.renameTo(f)
+    }
+    private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun round(color: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(12).toFloat() }
+    private fun button(label: String, icon: Drawable? = null, on: Boolean = false, f: () -> Unit) = Button(this).apply {
+        text = label; isAllCaps = false; textSize = 11f; setTextColor(purple); stateListAnimator = null
+        background = RippleDrawable(ColorStateList.valueOf(0x336A1B9A), round(if (on) Color.rgb(225, 190, 231) else Color.rgb(246, 240, 250)), null)
+        minWidth = dp(62); minimumWidth = dp(62); setPadding(dp(8), dp(4), dp(8), dp(4))
+        icon?.setBounds(0, 0, dp(32), dp(40)); setCompoundDrawables(null, icon, null, null)
+        layoutParams = LinearLayout.LayoutParams(-2, -2).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) }
+        setOnClickListener { f() } }
+    private fun column() = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Color.WHITE) }
+    private fun header(s: String) = TextView(this).apply { text = s; textSize = 20f; setTextColor(Color.WHITE); setBackgroundColor(purple); setPadding(32, 28, 32, 28) }
+    private fun menu(title: String, items: List<String>, f: (Int) -> Unit) {
+        AlertDialog.Builder(this).setTitle(title).setItems(items.toTypedArray()) { _, i -> f(i) }.show() }
+    private fun ask(title: String, value: String, f: (String) -> Unit) {
+        val e = EditText(this).apply { setText(value) }
+        AlertDialog.Builder(this).setTitle(title).setView(e).setPositiveButton("OK") { _, _ -> f(e.text.toString()) }.setNegativeButton("Cancel", null).show()
+    }
+    private fun create(s: Score) { val f = File(filesDir, "${System.currentTimeMillis()}.json"); f.writeText(s.json()); open(f) }
+
+    private fun home() {
+        file = null; view = null
+        val root = column(); root.addView(header("FlatDZ"))
+        root.addView(button("مدونة جديدة", actionIcon("add")) { ask("عنوان المدونة", "بدون عنوان") { t -> create(Score(t, measures = MutableList(4) { Measure() })) } })
+        root.addView(button("استيراد MusicXML", actionIcon("paste")) { pick(Intent.ACTION_OPEN_DOCUMENT, "*/*", "", 1) })
+        val list = column()
+        filesDir.listFiles { f -> f.name.endsWith(".json") }?.sortedByDescending { it.lastModified() }?.forEach { f ->
+            val s = runCatching { Score.fromJson(f.readText()) }.getOrNull() ?: return@forEach
+            list.addView(button("${s.title}\n${s.composer}", noteIcon(Note(32, 4))) { open(f) }.apply { setOnLongClickListener {
+                menu(s.title, listOf("إعادة تسمية", "نسخة مكررة", "حذف", "تصدير")) { i -> when (i) {
+                    0 -> ask("Rename", s.title) { s.title = it; f.writeText(s.json()); home() }
+                    1 -> { File(filesDir, "${System.currentTimeMillis()}.json").writeText(s.also { it.title += " copy" }.json()); home() }
+                    2 -> AlertDialog.Builder(this@MainActivity).setMessage("Delete ${s.title}?").setPositiveButton("Delete") { _, _ -> f.delete(); home() }.setNegativeButton("Cancel", null).show()
+                    else -> export(s)
+                } }; true
+            } })
+        }
+        root.addView(TextView(this).apply { text = "  المدونات الأخيرة (اضغط مطولًا للخيارات)" })
+        root.addView(ScrollView(this).apply { addView(list) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(TextView(this).apply { text = "Developer: Fadjr / فوج الرجاء الكويف"; setPadding(24, 12, 24, 12) })
+        setContentView(root)
+    }
+
+    private fun change(action: () -> Unit) {
+        undo.add(score.json()); if (undo.size > 100) undo.removeAt(0)
+        redo.clear(); action(); save(); view?.invalidate()
+    }
+    private fun history(from: MutableList<String>, to: MutableList<String>) {
+        if (from.isEmpty()) return
+        to.add(score.json()); score = Score.fromJson(from.removeAt(from.lastIndex)); save()
+        view?.let { it.score = score; it.eng = Engraver(score); it.picked = null
+            it.measure = minOf(it.measure, score.measures.lastIndex); it.invalidate() }
+        refreshTitle(); palette()
+    }
+    private fun open(f: File) { file = f; score = Score.fromJson(f.readText()); undo.clear(); redo.clear(); editor() }
+
+    private fun modify(f: (Note) -> Unit) {
+        val v = view ?: return
+        val n = v.picked
+        if (n == null) f(v.tool) else change { f(n); v.reflow(v.measure) }
+        palette()
+    }
+    /** Runs an edit on the selected symbol: its measure's list and its position. */
+    private fun onPicked(f: (MutableList<Note>, Int, Note) -> Unit) {
+        val v = view ?: return
+        val n = v.picked ?: return toast("حدّد رمزًا أولًا")
+        score.measures.forEach { m ->
+            val i = m.notes.indexOfFirst { it === n }
+            if (i >= 0) return change { f(m.notes, i, n) }
+        }
+    }
+    private fun paste() {
+        val v = view ?: return
+        if (clip.isEmpty()) return toast("الحافظة فارغة")
+        change {
+            val list = score.measures[v.measure].notes
+            val at = list.indexOfFirst { it === v.picked }
+            list.addAll(if (at < 0) list.size else at + 1, clip.map { it.copy() })
+            v.reflow(v.measure)
+        }
+    }
+
+    private var tab = 0
+    private lateinit var tabs: LinearLayout
+    private lateinit var tools: LinearLayout
+    private lateinit var titleView: TextView
+    private fun refreshTitle() { titleView.text = score.title + if (score.composer.isEmpty()) "" else " · " + score.composer }
+
+    private fun palette() {
+        val v = view ?: return
+        val cur = v.picked ?: v.tool
+        tabs.removeAllViews(); tools.removeAllViews()
+        listOf("نوتات", "سكتات", "علامات", "تحرير", "موازير", "المدونة").forEachIndexed { i, t ->
+            tabs.addView(button(t, on = i == tab) { tab = i; palette() }) }
+        fun add(label: String, icon: Drawable, on: Boolean = false, f: () -> Unit) = tools.addView(button(label, icon, on, f))
+        val names = listOf("مربعة", "مستديرة", "بيضاء", "سوداء", "ذات السن", "ذات السنين", "ثلاثية الأسنان", "رباعية الأسنان")
+        when (tab) {
+            0, 1 -> { val rest = tab == 1
+                names.forEachIndexed { i, t -> add(t, noteIcon(Note(32, i, rest = rest)), cur.dur == i && cur.rest == rest) { modify { it.dur = i; it.rest = rest } } }
+                add("تنقيط ${cur.dots}", noteIcon(Note(32, 3, dots = maxOf(1, cur.dots))), cur.dots > 0) { modify { it.dots = (it.dots + 1) % 3 } }
+            }
+            2 -> {
+                add("بدون", actionIcon("none"), cur.acc == NONE) { modify { it.acc = NONE } }
+                listOf("بيمول مزدوج", "بيمول", "بيكار", "دييز", "دييز مزدوج").forEachIndexed { i, t ->
+                    add(t, accidentalIcon(i - 2), cur.acc == i - 2) { modify { it.acc = i - 2 } } }
+                add("رباط", actionIcon("tie"), cur.tie) { modify { it.tie = !it.tie } }
+            }
+            3 -> {
+                add("نسخ", actionIcon("copy")) { onPicked { _, _, n -> clip = listOf(n.copy()) } }
+                add("لصق", actionIcon("paste")) { paste() }
+                add("تكرار", actionIcon("dup")) { onPicked { l, i, n -> l.add(i + 1, n.copy()); v.reflow(v.measure) } }
+                add("لليسار", actionIcon("left")) { onPicked { l, i, _ -> if (i > 0) java.util.Collections.swap(l, i, i - 1) } }
+                add("لليمين", actionIcon("right")) { onPicked { l, i, _ -> if (i < l.lastIndex) java.util.Collections.swap(l, i, i + 1) } }
+                add("أعلى", actionIcon("up")) { onPicked { _, _, n -> n.step++ } }
+                add("أسفل", actionIcon("down")) { onPicked { _, _, n -> n.step-- } }
+                add("أوكتاف +", actionIcon("up2")) { onPicked { _, _, n -> n.step += 7 } }
+                add("أوكتاف −", actionIcon("down2")) { onPicked { _, _, n -> n.step -= 7 } }
+            }
+            4 -> {
+                add("إضافة", actionIcon("add")) { change { score.measures.add(Measure(score.measures.last().time)) } }
+                add("إدراج", actionIcon("insert")) { change { score.measures.add(v.measure, Measure(score.measures[v.measure].time)) } }
+                add("حذف", actionIcon("remove")) { if (score.measures.size > 1) change {
+                    score.measures.removeAt(v.measure); v.measure = minOf(v.measure, score.measures.lastIndex); v.picked = null } }
+                add("إفراغ", actionIcon("trash")) { change { score.measures[v.measure].notes.clear(); v.picked = null } }
+                add("نسخ المازورة", actionIcon("copy")) { clip = score.measures[v.measure].notes.map { it.copy() }; toast("تم النسخ") }
+                add("لصق", actionIcon("paste")) { paste() }
+                listOf("خط مفرد", "خط مزدوج", "خط نهائي", "إعادة", "منقط").forEachIndexed { i, t ->
+                    add(t, barIcon(i), score.measures[v.measure].bar == i) { change { score.measures[v.measure].bar = i }; palette() } }
+            }
+            else -> {
+                listOf("مفتاح صول", "مفتاح فا", "مفتاح ألتو", "مفتاح تينور").forEachIndexed { i, t ->
+                    add(t, clefIcon(i), score.clef == i) { change { score.clef = i }; palette() } }
+                add("الميزان", actionIcon("time")) { val t = listOf("2/4","3/4","4/4","2/2","3/8","6/8","9/8","12/8","5/4","7/8")
+                    menu("الميزان ابتداءً من المازورة المحددة", t) { i -> change { score.measures.drop(v.measure).forEach { it.time = t[i] }; v.reflow(v.measure) } } }
+                add("الدليل", accidentalIcon(1)) { menu("دليل المقام", (-7..7).map { if (it < 0) "${-it} ♭" else "$it ♯" }) { i -> change { score.key = i - 7 } } }
+                add("العنوان", actionIcon("text")) { ask("العنوان", score.title) { change { score.title = it }; refreshTitle() } }
+                add("المؤلف", actionIcon("text")) { ask("المؤلف", score.composer) { change { score.composer = it }; refreshTitle() } }
+                add("كتابة حرة", actionIcon("pencil"), v.free) { v.free = !v.free; palette()
+                    toast(if (v.free) "بدون ترتيب تلقائي للموازير" else "الترتيب التلقائي مفعّل") }
+                add("حفظ", actionIcon("save")) { save(); toast("تم الحفظ") }
+                add("تصدير", actionIcon("export")) { export(score) }
+            }
+        }
+    }
+
+    private fun editor() {
+        val v = ScoreView(this, score) { change(it) }; view = v
+        val root = column()
+        titleView = header(""); refreshTitle(); root.addView(titleView)
+        val top = LinearLayout(this)
+        fun bar(label: String, icon: String, f: () -> Unit) = button(label, actionIcon(icon), f = f).also {
+            top.addView(it, LinearLayout.LayoutParams(0, -2, 1f)) }
+        bar("رجوع", "left") { save(); home() }
+        bar("تراجع", "undo") { history(undo, redo) }
+        bar("إعادة", "redo") { history(redo, undo) }
+        bar("حذف", "trash") { onPicked { l, i, _ -> l.removeAt(i); v.picked = null } }
+        lateinit var mode: Button
+        mode = bar("كتابة", "pencil") {
+            v.write = !v.write
+            mode.text = if (v.write) "كتابة" else "تنقل"
+            val icon = actionIcon(if (v.write) "pencil" else "hand"); icon.setBounds(0, 0, dp(32), dp(40))
+            mode.setCompoundDrawables(null, icon, null, null)
+        }
+        root.addView(top)
+        root.addView(v, LinearLayout.LayoutParams(-1, 0, 1f))
+        tabs = LinearLayout(this); tools = LinearLayout(this)
+        root.addView(HorizontalScrollView(this).apply { addView(tabs) })
+        root.addView(HorizontalScrollView(this).apply { addView(tools) })
+        setContentView(root); palette()
+    }
+
+    private fun export(s: Score) = menu("Export", listOf("MusicXML", "PDF (A4 portrait)", "PDF (A4 landscape)")) { i ->
+        pending = s.json()
+        val name = s.title.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+        if (i == 0) pick(Intent.ACTION_CREATE_DOCU
